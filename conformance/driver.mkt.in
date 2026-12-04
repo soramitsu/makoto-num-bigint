@@ -1,0 +1,71 @@
+use biguint::Ordering;
+
+fn fill(out: &mut [u8]) -> bool uses io {
+    let mut i: usize = 0;
+    while i < out.len() decreases out.len() - i {
+        out[i] = match read_byte() { Some(v) => v, None => { return false; } };
+        i += 1;
+    }
+    true
+}
+
+fn restore(out: &mut [u8], source: &[u8]) {
+    let mut i: usize = 0;
+    while i < source.len() decreases source.len() - i {
+        out[i] = source[i];
+        i += 1;
+    }
+}
+
+fn matches_assign(ok: bool, value: &[u8]) -> bool uses io {
+    let flag = read_byte();
+    if flag != Some(if ok { 1u8 } else { 0u8 }) { return false; }
+    let mut i: usize = 0;
+    while i < value.len() decreases value.len() - i {
+        let next = read_byte();
+        if next != Some(value[i]) { return false; }
+        i += 1;
+    }
+    true
+}
+
+fn case(lhs: &mut [u8], rhs: &mut [u8], work: &mut [u8]) -> bool uses io {
+    let has_lhs = fill(&mut lhs);
+    let has_rhs = fill(&mut rhs);
+    let mut params = [0u8; 6];
+    let has_params = fill(&mut params);
+    if !has_lhs || !has_rhs || !has_params { return false; }
+
+    let n = params[3] as usize + params[4] as usize * 256;
+    let order = match biguint::compare(&lhs, &rhs) {
+        Ordering::Less => 0u8, Ordering::Equal => 1u8, Ordering::Greater => 2u8,
+    };
+    if biguint::significant_len(&lhs) != n || order != params[5] { return false; }
+    restore(&mut work, &lhs);
+    let sum = biguint::checked_add_assign(&mut work, &rhs);
+    let add_ok = matches_assign(sum, &work);
+    if !add_ok { return false; }
+    restore(&mut work, &lhs);
+    let diff = biguint::checked_sub_assign(&mut work, &rhs);
+    let sub_ok = matches_assign(diff, &work);
+    if !sub_ok { return false; }
+    restore(&mut work, &lhs);
+    let product = biguint::checked_mul_add_small(&mut work, params[0], params[1]);
+    let mul_ok = matches_assign(product, &work);
+    if !mul_ok { return false; }
+    let mut rem_bytes = [0u8; 2];
+    let has_rem = fill(&mut rem_bytes);
+    if !has_rem { return false; }
+    let expected = if rem_bytes[1] == 1 { None } else { Some(rem_bytes[0]) };
+    restore(&mut work, &lhs);
+    let rem = biguint::rem_small(&lhs, params[2]);
+    let divided = biguint::div_rem_small(&mut work, params[2]);
+    let div_ok = matches_assign(divided != None, &work);
+    rem == expected && divided == expected && div_ok
+}
+
+fn main() -> u8 uses io {
+    CASES
+    let end = read_byte();
+    if end == None { 0 } else { 2 }
+}

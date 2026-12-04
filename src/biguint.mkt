@@ -1,0 +1,209 @@
+pub fn significant_len(value: &[u8]) -> usize {
+    let mut n = value.len();
+    while n > 0 && value[n - 1] == 0
+        decreases n
+    {
+        n -= 1;
+    }
+    n
+}
+
+pub fn compare(lhs: &[u8], rhs: &[u8]) -> Ordering {
+    let mut n = significant_len(&lhs);
+    let m = significant_len(&rhs);
+    if n < m {
+        return Ordering::Less;
+    }
+    if n > m {
+        return Ordering::Greater;
+    }
+    while n > 0
+        decreases n
+    {
+        n -= 1;
+        if lhs[n] < rhs[n] {
+            return Ordering::Less;
+        }
+        if lhs[n] > rhs[n] {
+            return Ordering::Greater;
+        }
+    }
+    Ordering::Equal
+}
+
+fn byte_or_zero(value: &[u8], i: usize) -> u16 {
+    if i < value.len() { value[i] as u16 } else { 0 }
+}
+
+// The sum fits exactly when lhs <= (256^lhs.len() - 1) - rhs.
+// The latter is the bytewise complement and needs no scratch allocation.
+fn sum_fits(lhs: &[u8], rhs: &[u8]) -> bool {
+    if significant_len(&rhs) > lhs.len() {
+        return false;
+    }
+    let mut i = lhs.len();
+    while i > 0
+        decreases i
+    {
+        i -= 1;
+        let sum = lhs[i] as u16 + byte_or_zero(&rhs, i);
+        if sum != 255 {
+            return sum < 255;
+        }
+    }
+    true
+}
+
+pub fn checked_add_assign(lhs: &mut [u8], rhs: &[u8]) -> bool {
+    if !sum_fits(&lhs, &rhs) {
+        return false;
+    }
+    let mut carry: u16 = 0;
+    let mut i: usize = 0;
+    while i < lhs.len()
+        decreases lhs.len() - i
+    {
+        let sum = lhs[i] as u16 + byte_or_zero(&rhs, i) + carry;
+        lhs[i] = (sum & 255) as u8;
+        carry = sum >> 8;
+        i += 1;
+    }
+    true
+}
+
+pub fn checked_sub_assign(lhs: &mut [u8], rhs: &[u8]) -> bool {
+    if compare(&lhs, &rhs) == Ordering::Less {
+        return false;
+    }
+    let mut borrow: u16 = 0;
+    let mut i: usize = 0;
+    while i < lhs.len()
+        decreases lhs.len() - i
+    {
+        let x = lhs[i] as u16;
+        let y = byte_or_zero(&rhs, i) + borrow;
+        lhs[i] = ((256 + x - y) & 255) as u8;
+        borrow = if x < y { 1u16 } else { 0u16 };
+        i += 1;
+    }
+    true
+}
+
+pub fn checked_mul_add_small(value: &mut [u8], factor: u8, addend: u8) -> bool {
+    // One carry byte suffices even for 255 * 255 + 255.
+    let mut carry = addend as u16;
+    let mut i: usize = 0;
+    while i < value.len()
+        decreases value.len() - i
+    {
+        carry = (value[i] as u16 * factor as u16 + carry) >> 8;
+        i += 1;
+    }
+    if carry != 0 {
+        return false;
+    }
+    carry = addend as u16;
+    i = 0;
+    while i < value.len()
+        decreases value.len() - i
+    {
+        let product = value[i] as u16 * factor as u16 + carry;
+        value[i] = (product & 255) as u8;
+        carry = product >> 8;
+        i += 1;
+    }
+    true
+}
+
+pub fn rem_small(value: &[u8], divisor: u8) -> Option<u8> {
+    if divisor == 0 {
+        return None;
+    }
+    let mut rem: u16 = 0;
+    let mut i = value.len();
+    while i > 0
+        decreases i
+    {
+        i -= 1;
+        rem = (rem * 256 + value[i] as u16) % (divisor as u16);
+    }
+    Some(rem as u8)
+}
+
+pub fn div_rem_small(value: &mut [u8], divisor: u8) -> Option<u8> {
+    if divisor == 0 {
+        return None;
+    }
+    let mut rem: u16 = 0;
+    let mut i = value.len();
+    while i > 0
+        decreases i
+    {
+        i -= 1;
+        let v = rem * 256 + value[i] as u16;
+        value[i] = (v / (divisor as u16)) as u8;
+        rem = v % (divisor as u16);
+    }
+    Some(rem as u8)
+}
+
+#[test]
+fn padded_unsigned_magnitudes_compare_across_widths() {
+    let short = [255u8];
+    let padded = [255u8, 0, 0];
+    let high = [0u8, 1];
+    let empty = [0u8; 0];
+    let z = significant_len(&empty);
+    let n = significant_len(&padded);
+    let equal = compare(&short, &padded);
+    let less = compare(&short, &high);
+    let more = compare(&high, &short);
+    assert n == 1
+        && z == 0
+        && equal == Ordering::Equal
+        && less == Ordering::Less
+        && more == Ordering::Greater;
+}
+
+#[test]
+fn checked_arithmetic_keeps_all_bytes_on_failure() {
+    let mut a = [255u8, 255, 0];
+    let one = [1u8, 0, 0, 0];
+    let added = checked_add_assign(&mut a, &one);
+    assert added && a == [0u8, 0, 1];
+    let sub = checked_sub_assign(&mut a, &one);
+    assert sub && a == [255u8, 255, 0];
+    let before = a;
+    let huge = [1u8, 0, 0, 1];
+    let overflow = checked_add_assign(&mut a, &huge);
+    let negative = checked_sub_assign(&mut a, &huge);
+    assert !overflow && !negative && a == before;
+    let mut high = [255u8; 2];
+    let carry = checked_add_assign(&mut high, &one);
+    assert !carry && high == [255u8; 2];
+}
+
+#[test]
+fn small_operations_and_empty_destinations() {
+    let mut a = [255u8, 0];
+    let product = checked_mul_add_small(&mut a, 255, 255);
+    assert product && a == [0u8, 255];
+    let rem = rem_small(&a, 255);
+    let got = div_rem_small(&mut a, 255);
+    assert rem == Some(0u8) && got == rem && a == [0u8, 1];
+    let zero = rem_small(&a, 0);
+    let bad = div_rem_small(&mut a, 0);
+    assert bad == None && zero == None && a == [0u8, 1];
+    let max = [255u8; 2];
+    let mut carry = max;
+    let overflow = checked_mul_add_small(&mut carry, 1, 1);
+    assert !overflow && carry == max;
+    let mut empty = [0u8; 0];
+    let pad = [0u8; 2];
+    let sum = checked_add_assign(&mut empty, &pad);
+    let diff = checked_sub_assign(&mut empty, &pad);
+    let none = checked_mul_add_small(&mut empty, 0, 1);
+    let mul = checked_mul_add_small(&mut empty, 255, 0);
+    let quotient = div_rem_small(&mut empty, 13);
+    assert sum && diff && !none && mul && quotient == Some(0u8);
+}

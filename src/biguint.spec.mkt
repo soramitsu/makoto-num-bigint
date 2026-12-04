@@ -1,0 +1,27 @@
+/// Numeric order of two unsigned little-endian magnitudes.
+pub enum Ordering {
+    Less,
+    Equal,
+    Greater,
+}
+
+/// Number of bytes through the most significant nonzero byte. Zero uses zero bytes.
+pub fn significant_len(value: &[u8]) -> usize;
+
+/// Compare magnitudes of any widths, ignoring leading zeroes.
+pub fn compare(lhs: &[u8], rhs: &[u8]) -> Ordering;
+
+/// Replace lhs with lhs + rhs if the sum fits its existing width. Failure preserves lhs.
+pub fn checked_add_assign(lhs: &mut [u8], rhs: &[u8]) -> bool;
+
+/// Replace lhs with lhs - rhs if the difference is nonnegative. Failure preserves lhs.
+pub fn checked_sub_assign(lhs: &mut [u8], rhs: &[u8]) -> bool;
+
+/// Replace value with value * factor + addend if it fits. Failure preserves value.
+pub fn checked_mul_add_small(value: &mut [u8], factor: u8, addend: u8) -> bool;
+
+/// Remainder from division by divisor. Zero divisors return None.
+pub fn rem_small(value: &[u8], divisor: u8) -> Option<u8>;
+
+/// Divide value in place and return the remainder. A zero divisor preserves value and returns None.
+pub fn div_rem_small(value: &mut [u8], divisor: u8) -> Option<u8>;
