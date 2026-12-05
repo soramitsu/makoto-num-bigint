@@ -1,0 +1,4 @@
+/// Minimal two's-complement little-endian size of a signed magnitude. Zero encodes as one zero byte.
+pub fn encoded_len(magnitude: &[u8], negative: bool) -> usize;
+/// Write the minimal bytes at start. Insufficient capacity preserves the entire destination.
+pub fn write(magnitude: &[u8], negative: bool, out: &mut [u8], start: usize) -> Option<usize>;

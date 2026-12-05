@@ -2,7 +2,7 @@
 use std::cmp::Ordering;
 use std::io::{self, Write};
 
-use num_bigint::BigUint;
+use num_bigint::{BigInt, BigUint, Sign};
 
 fn bytes(state: &mut u64, width: usize) -> Vec<u8> {
     (0..width)
@@ -97,6 +97,12 @@ fn main() {
             }
             _ => {}
         }
+        // A signed magnitude can have a minimal two's complement one byte wider than its input.
+        let signed = BigInt::from_bytes_le(if i % 2 == 0 { Sign::Minus } else { Sign::Plus }, &lhs);
+        let wire = signed.to_signed_bytes_le();
+        stream.push(u8::from(i % 2 == 0));
+        stream.extend((wire.len() as u16).to_le_bytes());
+        stream.extend(wire);
         let a = BigUint::from_bytes_le(&lhs);
         let b = BigUint::from_bytes_le(&rhs);
         let order = a.cmp(&b);

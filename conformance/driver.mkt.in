@@ -30,8 +30,19 @@ fn matches_assign(ok: bool, value: &[u8]) -> bool uses io {
 }
 
 fn case(lhs: &mut [u8], rhs: &mut [u8], work: &mut [u8]) -> bool uses io {
+    let sign = read_byte(); let lo = read_byte(); let hi = read_byte();
+    let n = match lo { Some(v) => v as usize, None => {return false;} }
+        + 256 * match hi { Some(v) => v as usize, None => {return false;} };
+    let mut wire = [0u8;258];
+    if n > wire.len() {return false;}
+    let mut j: usize = 0;
+    while j < n decreases n - j { wire[j] = match read_byte() {Some(v)=>v,None=>{return false;}}; j+=1; }
+
     let has_lhs = fill(&mut lhs);
     let has_rhs = fill(&mut rhs);
+    let mut encoded = [0u8;258];
+    let signed = signed_le::write(&lhs,sign == Some(1u8),&mut encoded,0);
+    if signed != Some(n) || encoded != wire { return false; }
     let mut params = [0u8; 6];
     let has_params = fill(&mut params);
     if !has_lhs || !has_rhs || !has_params { return false; }

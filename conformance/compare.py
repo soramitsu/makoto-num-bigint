@@ -65,7 +65,7 @@ def main():
         (root / "src/main.mkt").write_text(driver())
         subprocess.run([args.kamotsu.resolve(), "build"], cwd=root, check=True)
         subprocess.run([root / "target/debug/biguint_compare"], input=stream, check=True)
-    print(f"Seven BigUint operations matched vendored Rust on {COUNT * len(WIDTHS)} vectors.")
+    print(f"Signed encoding and seven BigUint operations matched vendored Rust on {COUNT * len(WIDTHS)} vectors.")
 
 
 if __name__ == "__main__":

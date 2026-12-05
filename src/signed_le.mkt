@@ -1,0 +1,66 @@
+pub fn encoded_len(magnitude: &[u8], negative: bool) -> usize {
+    let n = biguint::significant_len(&magnitude);
+    if n == 0 {
+        return 1;
+    }
+    let top = magnitude[n - 1];
+    if !negative {
+        return n + if top >= 128 { 1usize } else { 0usize };
+    }
+    if top != 128 {
+        return n + if top > 128 { 1usize } else { 0usize };
+    }
+    // Only the exact negative power of two fits when the magnitude's top byte is 0x80.
+    let mut i: usize = 0;
+    while i < n - 1
+        decreases n - 1 - i
+    {
+        if magnitude[i] != 0 {
+            return n + 1;
+        }
+        i += 1;
+    }
+    n
+}
+
+pub fn write(magnitude: &[u8], negative: bool, out: &mut [u8], start: usize) -> Option<usize> {
+    let n = encoded_len(&magnitude, negative);
+    if start > out.len() || n > out.len() - start {
+        return None;
+    }
+    let mut carry: u16 = 1;
+    let mut i: usize = 0;
+    while i < n
+        decreases n - i
+    {
+        let byte = if i < magnitude.len() { magnitude[i] } else { 0u8 };
+        if negative {
+            let sum = ((!byte) as u16) + carry;
+            out[start + i] = sum as% u8;
+            carry = sum >> 8;
+        } else {
+            out[start + i] = byte;
+        }
+        i += 1;
+    }
+    Some(n)
+}
+
+#[test]
+fn signed_boundaries_and_destination_are_exact() {
+    let edge = [0u8, 128, 0];
+    let next = [1u8, 128];
+    let zero = [0u8; 0];
+    let pos = encoded_len(&edge, false);
+    let neg = encoded_len(&edge, true);
+    let over = encoded_len(&next, true);
+    let empty = encoded_len(&zero, true);
+    assert pos == 3 && neg == 2 && over == 3 && empty == 1;
+    let mut out = [51u8; 5];
+    let small = write(&next, true, &mut out, 3);
+    assert small == None && out == [51u8; 5];
+    let ok = write(&next, true, &mut out, 1);
+    assert ok == Some(3usize) && out == [51u8, 255, 127, 255, 51];
+    let z = write(&zero, true, &mut out, 4);
+    assert z == Some(1usize) && out[4] == 0;
+}

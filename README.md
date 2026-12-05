@@ -1,4 +1,4 @@
-# Unsigned big integers for Makoto
+# Big integers for Makoto
 
 The Kamotsu package `num_bigint` implements the unsigned magnitude arithmetic used by Iroha's decimal quantities. Its [biguint module](src/biguint.spec.mkt) operates directly on caller-owned little-endian byte buffers. Each operand can have a different width. Leading zero bytes at the high end have no effect on the numeric value, and an empty buffer represents zero.
 
@@ -10,6 +10,8 @@ The Kamotsu package `num_bigint` implements the unsigned magnitude arithmetic us
 | `rem_small`, `div_rem_small` | Remainder by a single byte, with optional in-place quotient |
 
 Checked operations preserve every destination byte on overflow, underflow or division by zero. Destination capacity is its byte length. An empty destination can hold the exact result zero. The implementation uses constant auxiliary space.
+
+The `signed_le` module writes the minimal little-endian two’s-complement representation of a signed magnitude, matching `num_bigint::BigInt::to_signed_bytes_le`. It accepts either sign and any operand width. Zero occupies one byte. The checked destination write preserves existing bytes on insufficient capacity.
 
 ## Use with Kamotsu
 
